@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>YTN 방송기술인협회 - 이미지/백엔드 버전</title>
+    <style>
+        /* 기존 스타일 유지 + 이미지 관련 추가 */
+        .equip-img { width: 50px; height: 50px; object-fit: cover; border-radius: 5px; vertical-align: middle; margin-right: 10px; }
+        .admin-equip-item { display: flex; align-items: center; margin-bottom: 10px; border-bottom: 1px solid #eee; padding: 5px; }
+        .request-img-preview { width: 100%; height: 200px; object-fit: contain; margin-bottom: 10px; display: none; background: #eee; }
+    </style>
+</head>
+<body>
+    <div id="requestModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closeModal('requestModal')">&times;</span>
+            <h3>장비 대여 신청</h3>
+            <img id="reqImgPreview" class="request-img-preview">
+            <select id="reqEquip" onchange="updatePreviewImg()"></select>
+            </div>
+    </div>
+
+    <div id="adminMainSection" class="admin-section">
+        <h4>장비 리스트 관리</h4>
+        <div style="background: #f9f9f9; padding: 15px; border-radius: 8px;">
+            <input type="text" id="newEquipName" placeholder="장비명">
+            <input type="file" id="newEquipFile" accept="image/*">
+            <button onclick="addEquipment()">장비 등록 (이미지 포함)</button>
+        </div>
+        <div id="equipListTable"></div>
+    </div>
+
+<script>
+    const SERVER_URL = "http://localhost:3000";
+    let state = {};
+
+    // 1. 서버에서 데이터 가져오기
+    async function init() {
+        const response = await fetch(`${SERVER_URL}/api/data`);
+        state = await response.json();
+        renderCalendar();
+    }
+
+    // 2. 서버에 데이터 저장하기
+    async function syncWithServer() {
+        await fetch(`${SERVER_URL}/api/save`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(state)
+        });
+        renderCalendar();
+    }
+
+    // 3. 장비 추가 (이미지 파일 전송)
+    async function addEquipment() {
+        const name = document.getElementById('newEquipName').value;
+        const fileInput = document.getElementById('newEquipFile');
+        
+        if(!name) return alert("장비명을 입력하세요.");
+
+        const formData = new FormData();
+        formData.append('name', name);
+        if(fileInput.files[0]) formData.append('image', fileInput.files[0]);
+
+        const response = await fetch(`${SERVER_URL}/api/equipment`, {
+            method: 'POST',
+            body: formData
+        });
+
+        if(response.ok) {
+            alert("장비가 등록되었습니다.");
+            init(); // 데이터 새로고침
+        }
+    }
+
+    // 관리자 장비 목록 출력 시 이미지 포함
+    function renderAdminLists() {
+        document.getElementById('equipListTable').innerHTML = state.equipment.map(e => `
+            <div class="admin-equip-item">
+                <img src="${e.image ? SERVER_URL + e.image : 'https://via.placeholder.com/50'}" class="equip-img">
+                <span>${e.name}</span>
+                <select onchange="updateEquipStatus(${e.id}, this.value)">
+                    <option ${e.status==='대여 가능'?'selected':''}>대여 가능</option>
+                    <option ${e.status==='수리 중'?'selected':''}>수리 중</option>
+                    <option ${e.status==='파손'?'selected':''}>파손</option>
+                </select>
+                <button onclick="deleteEquip(${e.id})">삭제</button>
+            </div>
+        `).join('');
+    }
+
+    // 신청 모달에서 장비 선택 시 이미지 미리보기
+    function updatePreviewImg() {
+        const selectedName = document.getElementById('reqEquip').value;
+        const equip = state.equipment.find(e => e.name === selectedName);
+        const imgTag = document.getElementById('reqImgPreview');
+        if(equip && equip.image) {
+            imgTag.src = SERVER_URL + equip.image;
+            imgTag.style.display = 'block';
+        } else {
+            imgTag.style.display = 'none';
+        }
+    }
+
+    window.onload = init;
+</script>
+</body>
+</html>
